@@ -1,0 +1,311 @@
+# Sentinel Sandbox Configuration
+# This configuration enables sandbox mode for enhanced security
+
+# Sandbox mode configuration
+sandbox:
+  # Enable sandbox mode
+  enabled: true
+  
+  # Browser container settings
+  browser:
+    # CDP endpoint for sandboxed browser
+    cdp_url: "http://browser-container:9222"
+    
+    # Security proxy URL
+    security_proxy: "http://security-proxy:8080"
+    
+    # Toolset to use (sandbox_browser vs standard browser)
+    toolset: "sandbox_browser"
+    
+    # Fallback behavior when sandbox unavailable
+    fallback:
+      enabled: true
+      mode: "standard"  # standard, warn, or block
+      max_attempts: 3
+      timeout: 10
+    
+    # Resource limits
+    resources:
+      memory_limit: "2G"
+      cpu_limit: 2
+      timeout: 30
+      max_tabs: 5
+  
+  # Security settings
+  security:
+    # URL validation
+    validate_urls: true
+    enforce_allow_list: false
+    
+    # Content filtering
+    filter_content: true
+    max_page_size: 10485760  # 10MB
+    
+    # Rate limiting
+    rate_limits:
+      requests_per_minute: 60
+      max_concurrent: 5
+      burst_size: 10
+    
+    # Privacy settings
+    privacy:
+      block_third_party_cookies: true
+      clear_cookies_on_exit: true
+      do_not_track: true
+    
+    # Security features
+    features:
+      safe_browsing: true
+      block_popups: true
+      disable_webgl: true
+      disable_extensions: true
+  
+  # Network configuration
+  network:
+    # Allowed protocols
+    allowed_protocols:
+      - "http"
+      - "https"
+    
+    # Blocked protocols (always blocked)
+    blocked_protocols:
+      - "file"
+      - "javascript"
+      - "data"
+      - "vbscript"
+      - "about"
+      - "chrome"
+      - "edge"
+      - "opera"
+    
+    # Timeouts
+    timeouts:
+      connect: 30
+      send: 30
+      read: 30
+      websocket: 604800  # 7 days
+    
+    # Proxy settings
+    proxy:
+      enabled: true
+      url: "http://security-proxy:8080"
+      bypass_local: false
+  
+  # Domain filtering
+  domains:
+    # Always blocked domains
+    always_blocked:
+      - "localhost"
+      - "127.0.0.1"
+      - "0.0.0.0"
+      - "::1"
+      - "*.local"
+      - "*.internal"
+      - "*.localdomain"
+      - "*.corp"
+      - "*.intranet"
+    
+    # Allow list (if enforce_allow_list is true)
+    allowed:
+      - "*.github.com"
+      - "*.github.io"
+      - "*.gitlab.com"
+      - "*.stackoverflow.com"
+      - "*.wikipedia.org"
+      - "*.mozilla.org"
+      - "*.python.org"
+      - "*.npmjs.com"
+      - "*.google.com"
+      - "*.bing.com"
+      - "*.duckduckgo.com"
+      - "*.bbc.com"
+      - "*.nytimes.com"
+      - "*.reuters.com"
+      - "*.apnews.com"
+  
+  # Logging and monitoring
+  logging:
+    # Log levels
+    level: "INFO"
+    
+    # Log destinations
+    destinations:
+      - file: "/var/log/sentinel/sandbox.log"
+      - console: true
+    
+    # Audit logging
+    audit:
+      enabled: true
+      events:
+        - "url_access"
+        - "security_violation"
+        - "rate_limit_hit"
+        - "content_blocked"
+        - "browser_created"
+        - "browser_destroyed"
+      
+      # Sensitive data redaction
+      redact:
+        - "password"
+        - "token"
+        - "key"
+        - "secret"
+        - "authorization"
+        - "cookie"
+    
+    # Metrics
+    metrics:
+      enabled: true
+      endpoint: "http://monitoring:3000"
+      interval: 30
+  
+  # Health checks
+  health:
+    # Browser container health check
+    browser:
+      enabled: true
+      interval: 30
+      timeout: 10
+      retries: 3
+    
+    # Security proxy health check
+    proxy:
+      enabled: true
+      interval: 30
+      timeout: 10
+      retries: 3
+    
+    # Redis health check
+    redis:
+      enabled: true
+      interval: 30
+      timeout: 10
+      retries: 3
+  
+  # Performance settings
+  performance:
+    # Cache settings
+    cache:
+      enabled: true
+      size: "100M"
+      ttl: 300
+    
+    # Connection pooling
+    connection_pool:
+      max_size: 10
+      timeout: 30
+    
+    # Compression
+    compression:
+      enabled: true
+      level: 6
+    
+    # Parallelism
+    max_parallel_requests: 5
+  
+  # Update configuration
+  updates:
+    # Check for updates
+    check_for_updates: true
+    interval_hours: 24
+    
+    # Auto-update (be careful with this)
+    auto_update: false
+    
+    # Backup before update
+    backup_before_update: true
+    
+    # Rollback on failure
+    rollback_on_failure: true
+
+# Integration with standard browser configuration
+browser:
+  # Default to sandbox mode
+  mode: "sandbox"
+  
+  # Command timeout (applies to both modes)
+  command_timeout: 30
+  
+  # Local browser settings (fallback)
+  local:
+    enabled: true
+    chromium_path: "/usr/bin/chromium-browser"
+    data_dir: "/tmp/chromium-data"
+  
+  # Cloud browser settings (alternative fallback)
+  cloud:
+    enabled: false
+    provider: "browserbase"
+    api_key: "${BROWSERBASE_API_KEY}"
+    project_id: "${BROWSERBASE_PROJECT_ID}"
+
+# Toolset configuration
+toolsets:
+  # Default toolsets to enable
+  enabled:
+    - "core"
+    - "file"
+    - "terminal"
+    - "sandbox_browser"
+  
+  # Disabled toolsets
+  disabled:
+    - "standard_browser"  # Disable standard browser in sandbox mode
+  
+  # Toolset priority (higher number = higher priority)
+  priority:
+    sandbox_browser: 100
+    standard_browser: 50
+
+# Agent configuration with sandbox awareness
+agent:
+  # Sandbox-aware session management
+  sessions:
+    sandbox_isolation: true
+    cleanup_on_exit: true
+    max_sessions: 10
+  
+  # Memory and context
+  memory:
+    provider: "honcho"
+    sandbox_aware: true
+    isolate_sandbox_data: true
+  
+  # Subagent delegation
+  delegation:
+    allow_sandbox_to_non_sandbox: false
+    require_sandbox_for_browser: true
+
+# TUI configuration
+tui:
+  # Sandbox status display
+  show_sandbox_status: true
+  sandbox_indicator: "🛡️"
+  
+  # Security warnings
+  show_security_warnings: true
+  warning_level: "medium"
+
+# Dashboard configuration
+dashboard:
+  # Sandbox monitoring
+  sandbox_monitoring: true
+  refresh_interval: 5
+  
+  # Security alerts
+  show_security_alerts: true
+  alert_level: "high"
+
+# Migration from non-sandbox mode
+migration:
+  # Auto-migrate existing sessions
+  auto_migrate: true
+  
+  # Preserve non-sandbox data
+  preserve_data: true
+  
+  # Migration timeout
+  timeout: 300
+  
+  # Rollback on failure
+  rollback_on_failure: true

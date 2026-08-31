@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@sentinel/ink": ["src/types/sentinel-ink.d.ts"]
+    }
+  }
+}

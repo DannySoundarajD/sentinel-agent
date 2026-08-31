@@ -1,0 +1,103 @@
+# Sentinel Sandbox Dockerfile
+# Extends the standard Sentinel image with sandbox capabilities
+
+FROM sentinel-agent:latest AS base
+
+# Install additional dependencies for sandbox mode
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    jq \
+    python3-pip \
+    netcat-openbsd \
+    iputils-ping \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies for sandbox tools
+RUN pip3 install --no-cache-dir \
+    aiohttp==3.10.0 \
+    websockets==13.0.1 \
+    redis==5.2.0 \
+    pyyaml==6.0.3
+
+# Create sandbox directories
+RUN mkdir -p /etc/sentinel/sandbox \
+    /var/log/sentinel/sandbox \
+    /opt/sentinel/sandbox
+
+# Copy sandbox tools and configuration
+COPY --chown=sentinel:sentinel ./tools/sandboxed_browser_tool.py /opt/sentinel/tools/
+COPY --chown=sentinel:sentinel ./sandbox/config/sandbox.yaml /etc/sentinel/sandbox/
+COPY --chown=sentinel:sentinel ./sandbox/policies/ /etc/sentinel/sandbox/policies/
+
+# Copy initialization scripts
+COPY --chown=sentinel:sentinel ./sandbox/scripts/ /usr/local/bin/
+
+# Set up sandbox tool registration
+# Create a wrapper to ensure sandbox tools are registered
+RUN echo '#!/usr/bin/env python3' > /opt/sentinel/register_sandbox_tools.py && \
+    echo 'import sys' >> /opt/sentinel/register_sandbox_tools.py && \
+    echo 'sys.path.insert(0, "/opt/sentinel")' >> /opt/sentinel/register_sandbox_tools.py && \
+    echo 'from tools.sandboxed_browser_tool import register_sandbox_tools' >> /opt/sentinel/register_sandbox_tools.py && \
+    echo 'register_sandbox_tools()' >> /opt/sentinel/register_sandbox_tools.py && \
+    echo 'print("Sandbox tools registered")' >> /opt/sentinel/register_sandbox_tools.py && \
+    chmod +x /opt/sentinel/register_sandbox_tools.py
+
+# Modify the main Sentinel entrypoint to enable sandbox mode
+RUN sed -i '1i#!/bin/bash\n# Sandbox mode initialization\nif [ "$SENTINEL_SANDBOX_ENABLED" = "true" ]; then\n  echo "🛡️  Sandbox mode enabled"\n  export BROWSER_MODE=sandbox\n  python3 /opt/sentinel/register_sandbox_tools.py\nfi\n' /opt/sentinel/docker/entrypoint-dispatch.sh
+
+# Create health check script for sandbox services
+RUN echo '#!/bin/bash' > /usr/local/bin/check-sandbox-health.sh && \
+    echo 'set -e' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '# Check browser container' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo 'if [ -n "$SENTINEL_SANDBOX_BROWSER_URL" ]; then' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '  if ! curl -s --max-time 5 "$SENTINEL_SANDBOX_BROWSER_URL/json/version" | grep -q "Browser"; then' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '    echo "Browser container not responding"' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '    exit 1' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '  fi' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo 'fi' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '# Check security proxy' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo 'if [ -n "$SENTINEL_SANDBOX_SECURITY_PROXY" ]; then' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '  if ! curl -s --max-time 5 "$SENTINEL_SANDBOX_SECURITY_PROXY/health" | grep -q "healthy"; then' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '    echo "Security proxy not responding"' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '    exit 1' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '  fi' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo 'fi' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo '' >> /usr/local/bin/check-sandbox-health.sh && \
+    echo 'echo "Sandbox services healthy"' >> /usr/local/bin/check-sandbox-health.sh && \
+    chmod +x /usr/local/bin/check-sandbox-health.sh
+
+# Add sandbox health check to main health check
+RUN sed -i '/^healthcheck:/a\ \ \ \ test: ["CMD", "/usr/local/bin/check-sandbox-health.sh"]' /opt/sentinel/docker/s6-rc.d/main-sentinel/run 2>/dev/null || true
+
+# Update PATH to include sandbox scripts
+ENV PATH="/usr/local/bin:${PATH}"
+
+# Sandbox-specific environment variables
+ENV SENTINEL_SANDBOX_ENABLED=false
+ENV SENTINEL_SANDBOX_BROWSER_URL=http://browser-container:9222
+ENV SENTINEL_SANDBOX_SECURITY_PROXY=http://security-proxy:8080
+ENV BROWSER_MODE=standard
+ENV SANDBOX_CDP_URL=http://security-proxy:8080
+ENV SANDBOX_SECURITY_POLICY=/etc/sentinel/sandbox/policies/security.yaml
+
+# Labels for sandbox identification
+LABEL org.sentinel.sandbox.enabled="true"
+LABEL org.sentinel.sandbox.version="1.0"
+LABEL org.sentinel.sandbox.browser.isolated="true"
+LABEL org.sentinel.sandbox.security.filtering="true"
+
+# Switch to sentinel user
+USER sentinel
+
+# Working directory
+WORKDIR /opt/sentinel
+
+# Health check includes sandbox services
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD /usr/local/bin/check-sandbox-health.sh && sentinel health
+
+# Keep the original entrypoint
+ENTRYPOINT ["/opt/sentinel/docker/entrypoint-dispatch.sh"]
+CMD []
